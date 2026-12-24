@@ -1,0 +1,122 @@
+[
+ {
+  "id": "leonardo",
+  "title": "The Notebooks",
+  "author": "Leonardo da Vinci",
+  "why": "Painting, anatomy, water, flight, light. The best record of how he looked at things.",
+  "name": "The Notebooks of Leonardo da Vinci",
+  "bytes": 6573302,
+  "mb": 7,
+  "pages": 1031
+ },
+ {
+  "id": "vasari",
+  "title": "Life of Leonardo da Vinci",
+  "author": "Giorgio Vasari",
+  "why": "The first great portrait of Leonardo, written about thirty years after his death. An evening’s read.",
+  "name": "Vasari’s Life of Leonardo da Vinci",
+  "bytes": 486156,
+  "mb": 1,
+  "pages": 33
+ },
+ {
+  "id": "ovid",
+  "title": "Metamorphoses",
+  "author": "Ovid",
+  "why": "A book Leonardo owned. Myths about a world where everything is always changing form.",
+  "name": "Metamorphoses",
+  "bytes": 3711132,
+  "mb": 4,
+  "pages": 616
+ },
+ {
+  "id": "dante",
+  "title": "The Divine Comedy",
+  "author": "Dante Alighieri",
+  "why": "The poem every Florentine of Leonardo’s day knew: hell, purgatory and heaven, mapped like a machine.",
+  "name": "The Divine Comedy",
+  "bytes": 9129459,
+  "mb": 9,
+  "pages": 1172
+ },
+ {
+  "id": "prince",
+  "title": "The Prince",
+  "author": "Niccolò Machiavelli",
+  "why": "Power observed without illusions, by a man who knew Leonardo’s world and its rulers first-hand.",
+  "name": "The Prince",
+  "bytes": 750088,
+  "mb": 1,
+  "pages": 148
+ },
+ {
+  "id": "plato",
+  "title": "Apology, Symposium and Republic",
+  "author": "Plato",
+  "why": "Socrates on trial, on love, and on what a just life is. Where the Western argument starts.",
+  "name": "Plato: Apology, Symposium and Republic",
+  "bytes": 3441601,
+  "mb": 3,
+  "pages": 592
+ },
+ {
+  "id": "aurelius",
+  "title": "Meditations",
+  "author": "Marcus Aurelius",
+  "why": "A Roman emperor’s private notebook on staying clear-headed. Good a page at a time.",
+  "name": "Meditations",
+  "bytes": 1022646,
+  "mb": 1,
+  "pages": 176
+ },
+ {
+  "id": "seneca",
+  "title": "On the Shortness of Life and other essays",
+  "author": "Seneca",
+  "why": "Life is long enough if you know how to use it. Four short essays on time, calm and leisure.",
+  "name": "Seneca: On the Shortness of Life",
+  "bytes": 724012,
+  "mb": 1,
+  "pages": 144
+ },
+ {
+  "id": "montaigne",
+  "title": "Selected Essays",
+  "author": "Michel de Montaigne",
+  "why": "Nine essays by the man who invented the form, testing every idea against his own experience.",
+  "name": "Montaigne: Selected Essays",
+  "bytes": 1515742,
+  "mb": 2,
+  "pages": 284
+ },
+ {
+  "id": "darwin",
+  "title": "On the Origin of Species",
+  "author": "Charles Darwin",
+  "why": "Patient observation turned into one enormous idea. Leonardo’s method, three centuries on.",
+  "name": "On the Origin of Species",
+  "bytes": 3912550,
+  "mb": 4,
+  "pages": 746
+ },
+ {
+  "id": "candle",
+  "title": "The Chemical History of a Candle",
+  "author": "Michael Faraday",
+  "why": "Six lectures that explain the world by looking very hard at one flame.",
+  "name": "The Chemical History of a Candle",
+  "bytes": 660769,
+  "mb": 1,
+  "pages": 135
+ },
+ {
+  "id": "emerson",
+  "title": "Essays",
+  "author": "Ralph Waldo Emerson",
+  "why": "Self-Reliance and its companions: a push to trust your own mind.",
+  "name": "Emerson: Essays",
+  "bytes": 2276515,
+  "mb": 2,
+  "pages": 456
+ }
+]

@@ -11,4 +11,6 @@ Static site with no build step: everything is in `public/`. PDFs are kept in the
 
 Run locally: `npx http-server public`
 
+The classics shelf in `public/classics/` is typeset from public-domain texts by `tools/classics.py` and `tools/classics.js`.
+
 Preview copy with sample books: `sh tools/preview.sh <folder>` writes a standalone version that never touches the live site.

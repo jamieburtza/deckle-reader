@@ -4,6 +4,7 @@ set -e
 cd "$(dirname "$0")/.."
 out="$1"; mkdir -p "$out/vendor"
 cp public/style.css "$out/"
+mkdir -p "$out/classics"; cp public/classics/*.jpg public/classics/index.json "$out/classics/"
 cp public/vendor/pdf.min.mjs "$out/vendor/pdf.min.js"
 cp public/vendor/pdf.worker.min.mjs "$out/vendor/pdf.worker.min.js"
 cp public/vendor/pdf-lib.min.mjs "$out/vendor/pdf-lib.min.js"

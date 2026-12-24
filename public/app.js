@@ -132,6 +132,7 @@ async function drawShelf() {
     img.src = now.cover; img.alt = ''; cover.append(img); cover.setAttribute('aria-label', 'Read ' + now.title); cover.onclick = go.onclick = () => openBook(now);
     d.append(el('h2', '', now.title), el('p', '', status(now)), meter(now), go); $('now').replaceChildren(cover, d);
   }
+  drawOffers(all);
   $('shelf').replaceChildren(...list.map(b => {
     const li = el('li'), cover = el('button', 'cover'), img = el('img'), meta = el('div', 'meta'), d = el('div'), more = el('button');
     img.src = b.cover; img.alt = ''; cover.append(img); cover.setAttribute('aria-label', 'Read ' + b.title); cover.onclick = () => openBook(b);
@@ -148,7 +149,7 @@ $('find').oninput = drawShelf;
 for (const b of $('sort').children) b.onclick = () => { set.sort = b.dataset.v; persist(); drawShelf(); };
 
 let adding = false;
-async function addFiles(files) {
+async function addFiles(files, extra) {
   files = [...files]; if (!files.length || adding) return;
   adding = true; let last, bad = [];
   navigator.storage?.persist?.().catch(() => {});
@@ -163,7 +164,7 @@ async function addFiles(files) {
       const page = await doc.getPage(1), w = page.getViewport({scale: 1}).width;
       const [c, g] = await raster(page, 440 / w);
       toPaper(g, c.width, c.height, tones('cream', 20), 45, 1.4);
-      last = {id, title: f.name.replace(/\.pdf$/i, '').replace(/_+/g, ' ').trim() || 'Untitled', pages: doc.numPages, page: 1, marks: [], opened: Date.now(), cover: c.toDataURL('image/jpeg', .82)};
+      last = {id, title: f.name.replace(/\.pdf$/i, '').replace(/_+/g, ' ').trim() || 'Untitled', pages: doc.numPages, page: 1, marks: [], opened: Date.now(), cover: c.toDataURL('image/jpeg', .82), ...extra};
       await saveBook(last);
     } catch (e) {
       console.error(e); last = null; await removeBook(id).catch(() => {});
@@ -175,6 +176,31 @@ async function addFiles(files) {
   await drawShelf();
   if (files.length === 1 && last) openBook(last);
 }
+/* classics: public-domain books that ship with the app */
+let classics = null, fetching = false;
+async function drawOffers(have) {
+  try { classics ??= await (await fetch('classics/index.json')).json(); } catch { classics = null; }
+  const left = (classics || []).filter(c => !have.some(b => b.classic === c.id)); $('classics').hidden = !left.length || !!$('find').value.trim();
+  $('offers').replaceChildren(...left.map(c => {
+    const li = el('li'), b = el('button'), img = el('img'), d = el('span');
+    img.src = `classics/${c.id}.jpg`; img.alt = ''; img.loading = 'lazy'; img.width = 90; img.height = 120;
+    d.append(el('b', '', c.title), el('small', '', c.author), el('span', '', c.why), el('small', '', `${c.pages.toLocaleString()} pages, ${c.mb} MB`));
+    b.append(img, d); b.onclick = () => addClassic(c); li.append(b); return li;
+  }));
+}
+async function getClassic(c) {
+  const r = await fetch(`classics/${c.id}.pdf`); if (!r.ok) throw new Error(r.status);
+  const read = r.body.getReader(), parts = []; let got = 0;
+  for (let x; !(x = await read.read()).done;) { parts.push(x.value); got += x.value.length; toast(`Getting ${c.title}… ${Math.min(99, Math.round(got / c.bytes * 100))}%`, 0); }
+  return new Blob(parts, {type: 'application/pdf'});
+}
+async function addClassic(c) {
+  if (fetching || adding) return; fetching = true; toast(`Getting ${c.title}…`, 0);
+  try { const f = await getClassic(c); if (f) await addFiles([new File([f], c.id + '.pdf', {type: 'application/pdf'})], {title: c.name, classic: c.id}); }
+  catch (e) { console.error(e); toast('Couldn’t download it. Check your connection and try again.'); }
+  finally { fetching = false; }
+}
+
 $('add').onclick = $('empty').onclick = () => $('file').click();
 $('file').onchange = e => addFiles(e.target.files);
 addEventListener('dragover', e => e.preventDefault());

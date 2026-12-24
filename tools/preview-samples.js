@@ -28,6 +28,8 @@ const SAMPLES = [
 ];
 // The preview frame has no share sheet, so save the file there instead.
 sendFile = async file => { const d = await window.claude?.use('downloads'); if (!d) return toast('Sharing works in the live app, not in this view of the preview.', 5000); await d.save({filename: file.name, data: file}); };
+// Books can't be served from the preview, only listed.
+getClassic = async c => { toast(`In the live app, this adds ${c.title} and opens it.`, 4000); };
 $('note').textContent = 'Preview with sample books. Nothing here touches your live library.'; $('note').hidden = false; $('install').hidden = true;
 if (!(await books()).length) {
   await addFiles(SAMPLES.map(a => samplePdf(...a)));
