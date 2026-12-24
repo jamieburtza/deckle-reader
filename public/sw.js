@@ -1,6 +1,6 @@
 const CACHE = 'deckle-v2';
 const F = ['FoxitDingbats.pfb','FoxitFixed.pfb','FoxitFixedBold.pfb','FoxitFixedBoldItalic.pfb','FoxitFixedItalic.pfb','FoxitSerif.pfb','FoxitSerifBold.pfb','FoxitSerifBoldItalic.pfb','FoxitSerifItalic.pfb','FoxitSymbol.pfb','LiberationSans-Bold.ttf','LiberationSans-BoldItalic.ttf','LiberationSans-Italic.ttf','LiberationSans-Regular.ttf'];
-const SHELL = ['/', '/style.css', '/app.js', '/manifest.webmanifest', '/icons/180.png', '/classics/index.json', '/vendor/pdf.min.mjs', '/vendor/pdf.worker.min.mjs', '/vendor/pdf-lib.min.mjs', ...F.map(f => '/vendor/standard_fonts/' + f), ...'leonardo vasari ovid dante prince plato aurelius seneca montaigne darwin candle emerson'.split(' ').map(i => `/classics/${i}.jpg`)];
+const SHELL = ['/', '/style.css', '/app.js', '/manifest.webmanifest', '/icons/180.png', '/classics/index.json', '/vendor/pdf.min.mjs', '/vendor/pdf.worker.min.mjs', '/vendor/pdf-lib.min.mjs', '/vendor/perfect-freehand.min.mjs', ...F.map(f => '/vendor/standard_fonts/' + f), ...'leonardo vasari ovid dante prince plato aurelius seneca montaigne darwin candle emerson'.split(' ').map(i => `/classics/${i}.jpg`)];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, {cache: 'reload'})))).then(() => self.skipWaiting()));
 });

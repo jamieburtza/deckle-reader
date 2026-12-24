@@ -6,7 +6,8 @@ Static site with no build step: everything is in `public/`. PDFs are kept in the
 
 - `app.js`: library, reader, page turning and paper rendering
 - `sw.js`: offline cache. Change the `CACHE` name whenever a file in `public/` changes, or installed copies keep the old version.
-- `vendor/`: pdf.js 4.10.38 (legacy build), with its character maps and fonts
+- `vendor/`: pdf.js 4.10.38 (legacy build), with its character maps and fonts; pdf-lib for exports; perfect-freehand (MIT) for ink strokes
+- Handwriting is stored per page in the `ink` store of IndexedDB, as strokes in PDF page units
 - `netlify.toml`: publish folder and security headers
 
 Run locally: `npx http-server public`
