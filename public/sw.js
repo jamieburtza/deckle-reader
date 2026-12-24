@@ -1,6 +1,6 @@
-const CACHE = 'deckle-v1';
+const CACHE = 'deckle-v2';
 const F = ['FoxitDingbats.pfb','FoxitFixed.pfb','FoxitFixedBold.pfb','FoxitFixedBoldItalic.pfb','FoxitFixedItalic.pfb','FoxitSerif.pfb','FoxitSerifBold.pfb','FoxitSerifBoldItalic.pfb','FoxitSerifItalic.pfb','FoxitSymbol.pfb','LiberationSans-Bold.ttf','LiberationSans-BoldItalic.ttf','LiberationSans-Italic.ttf','LiberationSans-Regular.ttf'];
-const SHELL = ['/', '/style.css', '/app.js', '/manifest.webmanifest', '/icons/180.png', '/vendor/pdf.min.mjs', '/vendor/pdf.worker.min.mjs', ...F.map(f => '/vendor/standard_fonts/' + f)];
+const SHELL = ['/', '/style.css', '/app.js', '/manifest.webmanifest', '/icons/180.png', '/vendor/pdf.min.mjs', '/vendor/pdf.worker.min.mjs', '/vendor/pdf-lib.min.mjs', ...F.map(f => '/vendor/standard_fonts/' + f)];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, {cache: 'reload'})))).then(() => self.skipWaiting()));
 });

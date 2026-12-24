@@ -64,8 +64,8 @@ dialog::backdrop{background:#0000}
 .side{margin:calc(var(--st) + 66px) calc(var(--sr) + 12px) auto auto}
 h3{font-size:17px;font-weight:600;margin-bottom:10px}
 .side h3:not(:first-child){margin-top:20px}
-#papers{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
-#papers button{height:62px;padding:0;border-radius:6px;font-size:15px;box-shadow:inset 0 0 0 1px #0003}
+#papers{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+#papers button{height:46px;padding:0;border-radius:6px;font-size:14px;box-shadow:inset 0 0 0 1px #0003}
 #papers [aria-pressed=true]{outline:3px solid var(--acc);outline-offset:2px}
 dialog label{display:grid;grid-template-columns:76px 1fr;align-items:center}
 .seg{display:flex;background:var(--bg);border-radius:12px;padding:3px}
@@ -84,3 +84,57 @@ dialog .check{grid-template-columns:32px 1fr;min-height:48px;margin-top:6px}
 #dim{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:40}
 @media(max-width:600px){#library{padding-inline:20px}#shelf{grid-template-columns:repeat(2,1fr);gap:28px 20px}#back{padding:0 8px}}
 @media(prefers-reduced-motion:reduce){.bar,#toast{transition:none}}
+
+/* leaving a book */
+#leave,#pen{position:absolute;z-index:6;top:calc(var(--st) + 0px);height:44px;display:flex;align-items:center;gap:7px;padding:0 14px 0 10px;background:var(--desk);color:var(--print);font-size:16px;font-weight:500}
+#leave{left:calc(var(--sl) + 6px)}#pen{right:calc(var(--sr) + 6px)}
+#leave svg,#pen svg{width:22px;height:22px}
+
+/* choosing the next one */
+#note{color:var(--soft);font-size:15px;margin:-18px 0 26px}
+#now{display:flex;gap:32px;align-items:center;margin-bottom:44px}
+#now .cover{width:clamp(130px,22vw,210px);flex:none}
+#now h2{font:500 30px/1.15 ui-serif,"New York",Georgia,serif;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#now div{flex:1;max-width:420px}#now p{color:var(--soft);margin:8px 0 12px}#now .primary{margin-top:22px}
+.meter{display:block;height:3px;border-radius:2px;background:var(--line);margin-top:8px;overflow:hidden}.meter i{display:block;height:100%;background:var(--acc)}
+#tools{display:flex;align-items:center;gap:14px;margin-bottom:26px;flex-wrap:wrap}
+#tools h2{font-size:20px;font-weight:600;flex:1;white-space:nowrap}
+#tools .seg{background:var(--panel)}#tools .seg button{min-height:40px}
+#find{-webkit-appearance:none;appearance:none;width:220px;height:46px;padding:0 14px;border:0;border-radius:12px;background:var(--panel)}
+#find::placeholder{color:var(--soft)}
+#nomatch{color:var(--soft)}
+#pass{width:100%;height:46px;margin:6px 0 16px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}#unlock{width:100%}
+@media(max-width:600px){#now{gap:20px;margin-bottom:34px}#now h2{font-size:24px}#find{order:3;width:100%}}
+
+/* reading views */
+#views{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 10px}
+#views button{padding:0;font-size:14px;border-radius:8px}
+#views span{display:grid;place-items:center;height:56px;margin-bottom:5px;border-radius:7px;font:500 22px ui-serif,"New York",Georgia,serif;box-shadow:inset 0 0 0 1px #0003}
+#views [aria-pressed=true] span{outline:3px solid var(--acc);outline-offset:2px}
+#keep{width:100%;color:var(--acc);font-size:16px;margin-top:6px}
+
+/* highlights and notes */
+.marks{position:absolute;inset:0;pointer-events:none}
+.marks i{position:absolute;opacity:.42;border-radius:2px}
+.marks b{position:absolute;width:13px;height:13px;margin:-7px 0 0 -4px;border-radius:50% 50% 50% 0;background:#2f5d86;box-shadow:0 0 0 1.5px var(--paper)}
+.marks .whole{right:14px;top:18px;width:18px;height:18px}
+#pen[aria-pressed=true]{background:var(--print);color:var(--paper)}#pen2[aria-pressed=true]{color:var(--acc)}
+#pop{position:absolute;z-index:20;display:flex;align-items:center;background:#2b322d;color:var(--ink);border-radius:14px;padding:3px 5px;box-shadow:0 8px 28px #0007;font-size:16px;white-space:nowrap}
+#inks{display:flex}#inks button{padding:0;width:42px;display:grid;place-items:center}
+#inks i{width:24px;height:24px;border-radius:50%}#inks [aria-pressed=true] i{box-shadow:0 0 0 2px #2b322d,0 0 0 4px var(--ink)}
+#pop>button{padding:0 11px}
+#pageNote{color:var(--acc);padding-left:0}
+#noteList{margin-bottom:16px}#noteList button{width:100%;display:grid;gap:5px;text-align:left;padding:12px 0;border-radius:0;border-top:1px solid var(--line);font-size:16px;line-height:1.4}
+#noteList small{color:var(--soft);font-size:14px}#noteList .q{border-left:3px solid;padding-left:10px;font-family:ui-serif,"New York",Georgia,serif;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+#noteList .n{padding-left:13px;white-space:pre-wrap;overflow-wrap:anywhere}#noteList .none{color:var(--soft)}
+#send,#make{width:100%}
+#notePanel{width:min(520px,calc(100vw - 32px));margin-top:calc(var(--st) + 60px)}#notePanel::backdrop,#sendPanel::backdrop,#passPanel::backdrop{background:#0007}
+#quote{margin:0 0 14px;color:var(--soft);font:17px/1.45 ui-serif,"New York",Georgia,serif;max-height:9em;overflow:auto}
+#noteText{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:14px;resize:vertical}
+#noteText:focus-visible{outline:2px solid var(--acc)}#noteDel{color:#eda08c;padding-left:0}
+#sendPanel p{margin:14px 0}#sendPanel .small{color:var(--soft);font-size:15px}
+button:disabled{opacity:.6}
+@media(max-width:600px){.bar svg{width:23px;height:23px}#top button{padding:0 8px}#pop{font-size:15px}#pop>button{padding:0 8px}#inks button{width:36px}}
+/* at rest the colour sits behind the ink; plain transparency while a page turns, which iPads draw more smoothly */
+:root:not([data-dark]) .slot .marks i{mix-blend-mode:multiply;opacity:.62}
+#sort button{flex:1 0 auto}

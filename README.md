@@ -10,3 +10,5 @@ Static site with no build step: everything is in `public/`. PDFs are kept in the
 - `netlify.toml`: publish folder and security headers
 
 Run locally: `npx http-server public`
+
+Preview copy with sample books: `sh tools/preview.sh <folder>` writes a standalone version that never touches the live site.
