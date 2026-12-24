@@ -591,10 +591,10 @@ function openRing(x, y) {
   const R = 166, W = reader.clientWidth, H = reader.clientHeight, fit = (v, n) => n < 2 * R ? n / 2 : clamp(v, R, n - R);
   ring = {x, y, on: null}; $('wheel').style.left = fit(x, W) + 'px'; $('wheel').style.top = fit(y, H) + 'px'; $('ring').hidden = false; drawRing();
 }
-function closeRing() { ring = null; $('ring').hidden = true; }
+function closeRing() { ring = null; ringId = null; $('ring').hidden = true; }
 function drawRing() {
   const tool = ringTool(), soft = tool === 'marker', wide = soft ? 'markW' : 'penW', [list, field] = tool === 'text' ? [INKS, 'ink'] : soft ? [MARKS, 'mark'] : [HUES, 'hue'];
-  const items = [], put = (r, a, name, inside, run, stay, on, off) => { const b = el('button'); b.append(inside); b.setAttribute('aria-label', name); b.setAttribute('aria-pressed', !!on); b.disabled = !!off; b.style.transform = `translate(${(r * Math.sin(a)).toFixed(1)}px,${(-r * Math.cos(a)).toFixed(1)}px)`; b.run = run; b.stay = stay; b.onclick = () => pick(b, false); items.push(b); };
+  const items = [], put = (r, a, name, inside, run, stay, on, off) => { const b = el('button'); b.append(inside); b.setAttribute('aria-label', name); b.setAttribute('aria-pressed', !!on); b.disabled = !!off; b.at = [r * Math.sin(a), -r * Math.cos(a)]; b.style.transform = `translate(${(r * Math.sin(a)).toFixed(1)}px,${(-r * Math.cos(a)).toFixed(1)}px)`; b.run = run; b.stay = stay; b.onclick = () => { if (ring) pick(b, false); }; items.push(b); };
   const icon = q => $('kit').querySelector(q + ' svg').cloneNode(true), dot = (bg, px) => { const i = el('i'); i.style.cssText = `background:${bg};width:${px}px;height:${px}px`; return i; };
   const use = t => () => { set.tool = t; }, sized = tool === 'pen' || soft, size = d => () => { set[wide] = clamp(set[wide] + d, 0, 4); };
   const inner = [['Pen', icon('[data-t=pen]'), use('pen'), true, tool === 'pen'], ['Marker', icon('[data-t=marker]'), use('marker'), true, soft], ['Eraser', icon('[data-t=eraser]'), use('eraser'), false, tool === 'eraser'],
@@ -604,23 +604,48 @@ function drawRing() {
   if (tool !== 'eraser') list.forEach(([name, c], i) => put(134, i / list.length * 2 * Math.PI, name, dot(tool === 'pen' ? `var(--h${i})` : c, 26), () => { set[field] = i; }, false, set[field] === i));
   $('wheel').replaceChildren(...items, $('ringName')); $('ringName').textContent = sized ? ['Very thin', 'Thin', 'Medium', 'Thick', 'Very thick'][set[wide]] : '';
 }
-function pick(b, slid) { b.run(); persist(); drawKit(); if (slid || !b.stay) { const name = b.getAttribute('aria-label'); closeRing(); if (slid) toast(name, 900); } else drawRing(); }
+function pick(b, slid) { b.run(); persist(); drawKit(); if (slid || !b.stay) { const name = b.getAttribute('aria-label'); closeRing(); if (slid) toast(name, 900); } else { ring.on = null; drawRing(); } }
 function ringMove(g, e) { // true while the menu, not the ink, has the Pencil
   if (g.ringT && !g.ring && Math.hypot(e.clientX - g.rx, e.clientY - g.ry) > 5) { clearTimeout(g.ringT); g.ringT = 0; }
   if (!g.ring) return false; if (!ring) return true;
-  if (Math.hypot(e.clientX - ring.x, e.clientY - ring.y) > 14) ring.slid = true;
-  const b = ring.slid ? document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#wheel button:not(:disabled)') : null;
-  if (b !== ring.on) { ring.on?.classList.remove('on'); b?.classList.add('on'); ring.on = b; if (b) $('ringName').textContent = b.getAttribute('aria-label'); }
-  return true;
+  if (Math.hypot(e.clientX - ring.x, e.clientY - ring.y) > 20) ring.slid = true;
+  aim(ring.slid ? ringAt(e) : null); return true;
 }
+function ringAt(e) { // the nearest choice, so the tip needn't land exactly on it
+  const o = $('wheel').getBoundingClientRect(), x = e.clientX - o.left, y = e.clientY - o.top, d = Math.hypot(x, y); if (d < 38 || d > 190) return null;
+  let best = null, near = 1e9; for (const b of $('wheel').querySelectorAll('button')) { const q = Math.hypot(b.at[0] - x, b.at[1] - y); if (q < near) { near = q; best = b; } }
+  return best.disabled ? null : best;
+}
+function aim(b) { if (b === ring.on) return; ring.on?.classList.remove('on'); b?.classList.add('on'); ring.on = b; if (b) $('ringName').textContent = b.getAttribute('aria-label'); }
 function ringUp(g, e) {
   clearTimeout(g.ringT); if (!g.ring) return false; if (!ring) return true;
-  if (e.type !== 'pointerup') closeRing(); else if (ring.on) pick(ring.on, true); else if (ring.slid) closeRing(); // lifted in place: stay open for taps
+  if (e.type === 'pointerup' && ring.on) pick(ring.on, true); else aim(null); // lifted without choosing, or iPadOS cut in: stay open for taps
   return true;
 }
-$('ring').addEventListener('pointerdown', e => { if (e.target === $('ring') && (e.pointerType !== 'touch' || performance.now() - penAt > 700)) closeRing(); });
-$('ring').addEventListener('pointerup', e => { if (e.pointerType === 'pen') penAt = performance.now(); });
-$('ring').addEventListener('touchmove', e => e.preventDefault(), {passive: false});
+/* Once open, the menu follows the Pencil or finger itself. iPadOS often sends no click for a
+   Pencil tap, because the tip moves a little. A mouse still uses click. */
+const RG = $('ring'); let ringId = null;
+RG.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse') { if (e.target === RG) closeRing(); return; }
+  if (e.pointerType === 'touch' && (ringId !== null || performance.now() - penAt < 500)) return; // a resting palm
+  ringId = e.pointerId; try { RG.setPointerCapture(e.pointerId); } catch {}
+  ring.out = Math.hypot(e.clientX - $('wheel').getBoundingClientRect().left, e.clientY - $('wheel').getBoundingClientRect().top) > 190; aim(ringAt(e));
+});
+RG.addEventListener('pointermove', e => { if (ring && e.pointerId === ringId) aim(ringAt(e)); });
+for (const t of ['pointerup', 'pointercancel']) RG.addEventListener(t, e => {
+  if (e.pointerType === 'pen') penAt = performance.now(); if (e.pointerId !== ringId) return; ringId = null; if (!ring) return;
+  if (t === 'pointerup' && ring.on) pick(ring.on, false); else if (t === 'pointerup' && ring.out) closeRing(); else aim(null);
+});
+for (const n of [RG, stage, $('padSheet')]) for (const t of ['touchstart', 'touchmove']) n.addEventListener(t, e => e.preventDefault(), {passive: false}); // no text loupe or Scribble
+
+/* the same for other buttons: the Pencil presses one when the tip lifts. The file picker and
+   share sheet are left alone, as Safari opens those only from its own tap. */
+let pressed = null, skipClick = -1e9;
+const nearBtn = (b, e) => { const r = b.getBoundingClientRect(); return e.clientX > r.left - 14 && e.clientX < r.right + 14 && e.clientY > r.top - 14 && e.clientY < r.bottom + 14; };
+addEventListener('pointerdown', e => { pressed = e.pointerType === 'pen' ? e.target.closest?.('button:not(:disabled,#add,#empty,#make)') : null; if (pressed && RG.contains(pressed)) pressed = null; if (e.pointerType !== 'pen') skipClick = -1e9; }, true);
+addEventListener('pointerup', e => { const b = pressed; if (!b || e.pointerType !== 'pen') return; pressed = null; penAt = performance.now(); if (b.isConnected && nearBtn(b, e)) { skipClick = performance.now(); b.click(); } }, true);
+addEventListener('pointercancel', () => { pressed = null; }, true);
+addEventListener('click', e => { if (e.isTrusted && performance.now() - skipClick < 600) { skipClick = -1e9; e.preventDefault(); e.stopPropagation(); } }, true); // iPadOS did send one too
 
 /* blank pages for longer handwritten notes */
 let pad = null, padG = null;

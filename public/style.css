@@ -174,5 +174,5 @@ button:disabled{opacity:.6}
 #wheel::before{content:"";position:absolute;left:-160px;top:-160px;width:320px;height:320px;border-radius:50%;background:radial-gradient(circle,#2b322d 0 104px,#222824 105px);box-shadow:0 10px 34px #0008}
 #wheel button{position:absolute;left:-23px;top:-23px;width:46px;height:46px;min-width:0;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center}
 #wheel button:disabled{opacity:.3}#wheel svg{width:25px;height:25px}#wheel i{border-radius:50%;box-shadow:0 0 0 1px #fff6}
-#wheel [aria-pressed=true]{background:var(--line)}#wheel .on{background:var(--acc);color:#241f15}
+#wheel [aria-pressed=true]{background:var(--line)}#wheel .on{scale:1.18;background:var(--acc);color:#241f15}
 #ringName{position:absolute;left:-42px;top:-20px;width:84px;height:40px;display:grid;place-items:center;text-align:center;font-size:13px;line-height:1.15;font-weight:500}
