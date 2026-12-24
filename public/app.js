@@ -414,8 +414,9 @@ stage.addEventListener('pointerdown', e => {
   if (e.pointerType === 'pen') { pts.clear(); clearTimeout(g0?.hold); cancelSel(g0); cancelInk(g0); if (flip && !animating) { clearFlip(); rest(); } sawPencil(); }
   try { stage.setPointerCapture(e.pointerId); } catch {} pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
   if (pts.size === 1) g0 = {x: e.clientX, y: e.clientY, zx: z.x, zy: z.y, t: performance.now(), moved: false, v: 0, lx: e.clientX, lt: performance.now(), pen: e.pointerType === 'pen', ink: marking && set.tool === 'text' && draws(e), popped: hidePop()};
-  if (pts.size === 1 && marking && set.tool !== 'text' && draws(e) && !animating) { const x = sheetAt(e.clientX, e.clientY); if (x?.strokes) { startInk(g0, surfaceOf(x), e); return; } }
-  if (pts.size === 1) { const g = g0; if (!animating) g.hold = setTimeout(() => { if (g0 === g && !g.moved && pts.size === 1) { beginSel(g); g.held = !!g.sel; } }, 380); }
+  if (pts.size === 1 && marking && set.tool !== 'text' && draws(e) && !animating) { const x = sheetAt(e.clientX, e.clientY); if (x?.strokes) { startInk(g0, surfaceOf(x), e); armRing(g0, e); return; } }
+  if (pts.size === 1 && g0.pen && marking && !animating) armRing(g0, e);
+  else if (pts.size === 1) { const g = g0; if (!animating) g.hold = setTimeout(() => { if (g0 === g && !g.moved && pts.size === 1) { beginSel(g); g.held = !!g.sel; } }, 380); }
   else if (pts.size === 2) {
     clearTimeout(g0?.hold); cancelSel(g0); cancelInk(g0);
     if (flip && !animating) { clearFlip(); rest(); }
@@ -430,6 +431,7 @@ stage.addEventListener('pointermove', e => {
     const [a, b] = [...pts.values()], cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
     zoomTo(g0.k * Math.hypot(a.x - b.x, a.y - b.y) / g0.d, cx, cy); z.x += cx - g0.cx; z.y += cy - g0.cy; g0.cx = cx; g0.cy = cy; place(); return;
   }
+  if (ringMove(g0, e)) return;
   if (g0.st) { moveInk(g0, e); return; }
   const dx = e.clientX - g0.x, dy = e.clientY - g0.y, now = performance.now();
   if (now > g0.lt) g0.v = (e.clientX - g0.lx) / (now - g0.lt); g0.lx = e.clientX; g0.lt = now;
@@ -444,7 +446,7 @@ function up(e) {
   if (!pts.delete(e.pointerId) || !g0) return;
   const g = g0;
   if (g.pinch) { if (pts.size === 0) { g0 = null; if (z.k < 1.08) resetZoom(); pump(); } return; }
-  g0 = null; clearTimeout(g.hold);
+  g0 = null; clearTimeout(g.hold); if (ringUp(g, e)) return;
   if (g.st) { e.type === 'pointerup' ? endInk(g) : cancelInk(g); return; }
   if (g.sel) { if (e.type === 'pointerup') endSel(g.sel); else cancelSel(g); return; }
   if (g.drag) { if (flip && !animating) { const v = -g.v * flip.dir; endFlip(e.type === 'pointerup' && (v > .3 || (flip.p > .4 && v > -.3))); } return; }
@@ -478,7 +480,7 @@ const notesOf = n => (book.notes || []).filter(h => h.page === n);
 const sorted = () => [...(book.notes || [])].sort((a, b) => a.page - b.page || (a.rects[0]?.y ?? -1) - (b.rects[0]?.y ?? -1));
 let marking = false, picked = null, penAt = -1e9;
 function setMarking(v) {
-  marking = v; hidePop(); drawKit(); if (v) reader.classList.add('quiet');
+  marking = v; hidePop(); closeRing(); drawKit(); if (v) reader.classList.add('quiet');
   for (const b of document.querySelectorAll('.pen')) b.setAttribute('aria-pressed', v);
   $('pen').lastChild.textContent = v ? 'Done' : 'Mark up';
 }
@@ -515,7 +517,7 @@ function surfaceOf(x) {
     saved() { const on = x.strokes.length > 0, l = b.inked || []; if (on !== l.includes(x.n)) { b.inked = on ? [...l, x.n] : l.filter(n => n !== x.n); saveBook(b); } }};
 }
 const draws = e => e.pointerType === 'pen' || set.finger || !set.pencil;
-function sawPencil() { if (!set.pencil) { set.pencil = true; set.tool = 'pen'; persist(); } if (!marking) setMarking(true); }
+function sawPencil() { if (!set.pencil) { set.pencil = true; set.tool = 'pen'; persist(); toast('Tip: hold the Pencil still on the page for a quick menu.', 5000); } if (!marking) setMarking(true); }
 const history = [], future = []; // [surface key, strokes before, page, pad]
 function commit(s, next) { history.push([s.key, s.strokes]); if (history.length > 200) history.shift(); future.length = 0; s.strokes = next; drawInk(s); saveInk(s.key, next); s.saved(); drawKit(); }
 function addPoints(st, s, e) {
@@ -543,7 +545,7 @@ function endInk(g) {
   cancelAnimationFrame(g.due); const s = g.surf;
   if (g.st.erase) { const left = s.strokes; if (left !== g.st.before) { s.strokes = g.st.before; commit(s, left); } } else commit(s, [...s.strokes, g.st]);
 }
-function cancelInk(g) { if (!g?.st) return; cancelAnimationFrame(g.due); if (g.st.erase) g.surf.strokes = g.st.before; drawInk(g.surf); g.st = null; }
+function cancelInk(g) { clearTimeout(g?.ringT); if (!g?.st) return; cancelAnimationFrame(g.due); if (g.st.erase) g.surf.strokes = g.st.before; drawInk(g.surf); g.st = null; }
 async function step(from, to) {
   const h = from.pop(); if (!h) return; const [key, strokes] = h, id = key.slice(book.id.length + 1);
   if (pad ? key !== pad.key : id.startsWith('pad-')) { drawKit(); return step(from, to); }
@@ -577,6 +579,49 @@ for (const b of $('tools2').children) b.onclick = () => { set.tool = b.dataset.t
 $('finger').onclick = () => { set.finger = !set.finger; persist(); drawKit(); };
 $('kitPrev').onclick = () => turn(-1); $('kitNext').onclick = () => turn(1);
 
+/* quick menu: hold the Pencil still and the tools open around its tip. Slide to one and lift,
+   or lift first and tap. (iPadOS doesn't pass the Pencil's squeeze or double-tap to web apps.) */
+let ring = null; // {x, y, on}
+const ringTool = () => pad && set.tool === 'text' ? 'pen' : set.tool;
+function armRing(g, e) {
+  g.rx = e.clientX; g.ry = e.clientY;
+  g.ringT = setTimeout(() => { if (g !== g0 && g !== padG) return; cancelInk(g); g.ring = true; openRing(g.rx, g.ry); }, 420);
+}
+function openRing(x, y) {
+  const R = 166, W = reader.clientWidth, H = reader.clientHeight, fit = (v, n) => n < 2 * R ? n / 2 : clamp(v, R, n - R);
+  ring = {x, y, on: null}; $('wheel').style.left = fit(x, W) + 'px'; $('wheel').style.top = fit(y, H) + 'px'; $('ring').hidden = false; drawRing();
+}
+function closeRing() { ring = null; $('ring').hidden = true; }
+function drawRing() {
+  const tool = ringTool(), soft = tool === 'marker', wide = soft ? 'markW' : 'penW', [list, field] = tool === 'text' ? [INKS, 'ink'] : soft ? [MARKS, 'mark'] : [HUES, 'hue'];
+  const items = [], put = (r, a, name, inside, run, stay, on, off) => { const b = el('button'); b.append(inside); b.setAttribute('aria-label', name); b.setAttribute('aria-pressed', !!on); b.disabled = !!off; b.style.transform = `translate(${(r * Math.sin(a)).toFixed(1)}px,${(-r * Math.cos(a)).toFixed(1)}px)`; b.run = run; b.stay = stay; b.onclick = () => pick(b, false); items.push(b); };
+  const icon = q => $('kit').querySelector(q + ' svg').cloneNode(true), dot = (bg, px) => { const i = el('i'); i.style.cssText = `background:${bg};width:${px}px;height:${px}px`; return i; };
+  const use = t => () => { set.tool = t; }, sized = tool === 'pen' || soft, size = d => () => { set[wide] = clamp(set[wide] + d, 0, 4); };
+  const inner = [['Pen', icon('[data-t=pen]'), use('pen'), true, tool === 'pen'], ['Marker', icon('[data-t=marker]'), use('marker'), true, soft], ['Eraser', icon('[data-t=eraser]'), use('eraser'), false, tool === 'eraser'],
+    ['Thicker', dot('currentColor', 17), size(1), true, false, !sized || set[wide] === 4], ['Undo', icon('#undo'), () => $('undo').click(), true, false, $('undo').disabled], ['Thinner', dot('currentColor', 6), size(-1), true, false, !sized || !set[wide]]];
+  if (!pad) inner.push(['Highlight text', icon('[data-t=text]'), use('text'), true, tool === 'text']);
+  inner.forEach((v, i) => put(76, i / inner.length * 2 * Math.PI, ...v));
+  if (tool !== 'eraser') list.forEach(([name, c], i) => put(134, i / list.length * 2 * Math.PI, name, dot(tool === 'pen' ? `var(--h${i})` : c, 26), () => { set[field] = i; }, false, set[field] === i));
+  $('wheel').replaceChildren(...items, $('ringName')); $('ringName').textContent = sized ? ['Very thin', 'Thin', 'Medium', 'Thick', 'Very thick'][set[wide]] : '';
+}
+function pick(b, slid) { b.run(); persist(); drawKit(); if (slid || !b.stay) { const name = b.getAttribute('aria-label'); closeRing(); if (slid) toast(name, 900); } else drawRing(); }
+function ringMove(g, e) { // true while the menu, not the ink, has the Pencil
+  if (g.ringT && !g.ring && Math.hypot(e.clientX - g.rx, e.clientY - g.ry) > 5) { clearTimeout(g.ringT); g.ringT = 0; }
+  if (!g.ring) return false; if (!ring) return true;
+  if (Math.hypot(e.clientX - ring.x, e.clientY - ring.y) > 14) ring.slid = true;
+  const b = ring.slid ? document.elementFromPoint(e.clientX, e.clientY)?.closest?.('#wheel button:not(:disabled)') : null;
+  if (b !== ring.on) { ring.on?.classList.remove('on'); b?.classList.add('on'); ring.on = b; if (b) $('ringName').textContent = b.getAttribute('aria-label'); }
+  return true;
+}
+function ringUp(g, e) {
+  clearTimeout(g.ringT); if (!g.ring) return false; if (!ring) return true;
+  if (e.type !== 'pointerup') closeRing(); else if (ring.on) pick(ring.on, true); else if (ring.slid) closeRing(); // lifted in place: stay open for taps
+  return true;
+}
+$('ring').addEventListener('pointerdown', e => { if (e.target === $('ring') && (e.pointerType !== 'touch' || performance.now() - penAt > 700)) closeRing(); });
+$('ring').addEventListener('pointerup', e => { if (e.pointerType === 'pen') penAt = performance.now(); });
+$('ring').addEventListener('touchmove', e => e.preventDefault(), {passive: false});
+
 /* blank pages for longer handwritten notes */
 let pad = null, padG = null;
 async function openPad(h) {
@@ -587,7 +632,7 @@ async function openPad(h) {
   $('padWhere').textContent = 'Note for page ' + h.page; $('padSheet').replaceChildren(svg); drawInk(pad); $('pad').hidden = false; drawKit();
 }
 function closePad() {
-  if (!pad) return; const {h, strokes} = pad; cancelInk(padG); padG = null; pad = null; $('pad').hidden = true;
+  if (!pad) return; closeRing(); const {h, strokes} = pad; cancelInk(padG); padG = null; pad = null; $('pad').hidden = true;
   if (!strokes.length) removeNote(h); else remark(h.page); drawKit();
 }
 $('padDone').onclick = closePad; $('padDel').onclick = () => { if (pad.strokes.length) commit(pad, []); else closePad(); };
@@ -595,10 +640,10 @@ $('padNew').onclick = () => { const h = {id: Date.now().toString(36), page: here
 const PS = $('padSheet');
 PS.addEventListener('pointerdown', e => {
   if (e.button || !pad) return; if (e.pointerType === 'pen') { if (!set.pencil) { set.pencil = true; persist(); } cancelInk(padG); padG = null; } else if (!draws(e) || padG || performance.now() - penAt < 350) return;
-  try { PS.setPointerCapture(e.pointerId); } catch {} padG = {id: e.pointerId}; startInk(padG, pad, e);
+  try { PS.setPointerCapture(e.pointerId); } catch {} padG = {id: e.pointerId}; startInk(padG, pad, e); armRing(padG, e);
 });
-PS.addEventListener('pointermove', e => { if (padG?.id === e.pointerId) moveInk(padG, e); });
-for (const t of ['pointerup', 'pointercancel']) PS.addEventListener(t, e => { if (e.pointerType === 'pen') penAt = performance.now(); if (padG?.id !== e.pointerId) return; const g = padG; padG = null; t === 'pointerup' ? endInk(g) : cancelInk(g); });
+PS.addEventListener('pointermove', e => { if (padG?.id === e.pointerId && !ringMove(padG, e)) moveInk(padG, e); });
+for (const t of ['pointerup', 'pointercancel']) PS.addEventListener(t, e => { if (e.pointerType === 'pen') penAt = performance.now(); if (padG?.id !== e.pointerId) return; const g = padG; padG = null; if (ringUp(g, e)) return; t === 'pointerup' ? endInk(g) : cancelInk(g); });
 $('pad').addEventListener('touchmove', e => e.preventDefault(), {passive: false});
 function picture(strokes, whole) { // a small drawing for the notes list
   const s = inkSvg(); s.setAttribute('class', 'ink pic'); s.setAttribute('preserveAspectRatio', 'xMinYMid meet'); if (!strokes.length) return null;
