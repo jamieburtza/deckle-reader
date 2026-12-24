@@ -154,10 +154,15 @@ $('remove').onclick = async () => { if (!sure) { sure = true; $('remove').textCo
 $('find').oninput = drawShelf;
 for (const b of $('sort').children) b.onclick = () => { set.sort = b.dataset.v; persist(); drawShelf(); };
 
-let adding = false;
-async function addFiles(files, extra) {
-  files = [...files]; if (!files.length || adding) return;
-  adding = true; let last, bad = [];
+// One batch at a time; anything picked meanwhile waits its turn.
+let queue = Promise.resolve(), waiting = 0;
+function addFiles(files, extra) {
+  files = [...files]; if (!files.length) return queue;
+  waiting++; return queue = queue.then(() => addBatch(files, extra)).catch(e => { console.error(e); toast('Something went wrong adding that. Please try again.', 6000); }).finally(() => { waiting--; });
+}
+let failed = [];
+async function addBatch(files, extra) {
+  let last; const bad = failed;
   navigator.storage?.persist?.().catch(() => {});
   for (const f of files) {
     toast(`Adding ${f.name}…`, 0);
@@ -177,13 +182,13 @@ async function addFiles(files, extra) {
       bad.push(e?.name === 'QuotaExceededError' ? `Not enough free space for ${f.name}.` : e?.name === 'InvalidPDFException' ? `${f.name} isn’t a readable PDF.` : `Couldn’t add ${f.name}.`);
     } finally { doc?.destroy(); }
   }
-  adding = false; $('file').value = '';
-  if (bad.length) toast(bad.join(' '), 6000); else $('toast').classList.remove('on');
   await drawShelf();
-  if (files.length === 1 && last) openBook(last);
+  if (waiting > 1) return; // more to add: report and open only at the end
+  failed = []; if (bad.length) toast(bad.join(' '), 6000); else $('toast').classList.remove('on');
+  if (files.length === 1 && last && !bad.length && $('reader').hidden) openBook(last);
 }
 /* classics: public-domain books that ship with the app */
-let classics = null, fetching = false;
+let classics = null; const fetching = new Set();
 async function drawOffers(have) {
   try { classics ??= await (await fetch('classics/index.json')).json(); } catch { classics = null; }
   const left = (classics || []).filter(c => !have.some(b => b.classic === c.id)); $('classics').hidden = !left.length || !!$('find').value.trim();
@@ -201,14 +206,14 @@ async function getClassic(c) {
   return new Blob(parts, {type: 'application/pdf'});
 }
 async function addClassic(c) {
-  if (fetching || adding) return; fetching = true; toast(`Getting ${c.title}…`, 0);
+  if (fetching.has(c.id)) return; fetching.add(c.id); toast(`Getting ${c.title}…`, 0);
   try { const f = await getClassic(c); if (f) await addFiles([new File([f], c.id + '.pdf', {type: 'application/pdf'})], {title: c.name, classic: c.id}); }
   catch (e) { console.error(e); toast('Couldn’t download it. Check your connection and try again.'); }
-  finally { fetching = false; }
+  finally { fetching.delete(c.id); }
 }
 
 $('add').onclick = $('empty').onclick = () => $('file').click();
-$('file').onchange = e => addFiles(e.target.files);
+$('file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
 addEventListener('dragover', e => e.preventDefault());
 addEventListener('drop', e => { e.preventDefault(); if ($('reader').hidden) addFiles(e.dataTransfer.files); });
 
