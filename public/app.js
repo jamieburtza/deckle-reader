@@ -14,10 +14,11 @@ function toast(msg, ms = 3500) {
 
 /* ---------- storage: everything stays on the device ---------- */
 const dbp = new Promise((ok, no) => {
-  const r = indexedDB.open('deckle', 2);
+  const r = indexedDB.open('deckle', 3);
   r.onupgradeneeded = e => {
     if (e.oldVersion < 1) { r.result.createObjectStore('books', {keyPath: 'id'}); r.result.createObjectStore('files'); }
     if (e.oldVersion < 2) r.result.createObjectStore('ink'); // handwriting, one entry per page
+    if (e.oldVersion < 3) r.result.createObjectStore('areas', {keyPath: 'id'}); // areas of study, with their projects
   };
   r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); ok(r.result); }; r.onerror = () => no(r.error);
 });
@@ -27,6 +28,8 @@ async function tx(stores, mode, fn) {
 }
 const books = () => tx(['books'], 'readonly', t => t.objectStore('books').getAll());
 const saveBook = b => tx(['books'], 'readwrite', t => t.objectStore('books').put(b));
+const loadAreas = () => tx(['areas'], 'readonly', t => t.objectStore('areas').getAll()).then(l => l.sort((a, b) => a.at - b.at));
+const saveArea = a => tx(['areas'], 'readwrite', t => t.objectStore('areas').put(a)).catch(e => { console.error(e); toast('That couldn’t be saved. The iPad may be out of space.', 6000); });
 const loadFile = id => tx(['files'], 'readonly', t => t.objectStore('files').get(id));
 const removeBook = id => tx(['books', 'files', 'ink'], 'readwrite', t => { t.objectStore('books').delete(id); t.objectStore('files').delete(id); t.objectStore('ink').delete(IDBKeyRange.bound(id + '/', id + '/\uffff')); });
 const loadInk = key => tx(['ink'], 'readonly', t => t.objectStore('ink').get(key)).then(v => v || []);
@@ -124,8 +127,15 @@ let editing, sure = false;
 const finished = b => b.pages > 1 && b.page >= b.pages - (b.pages > 3 ? 1 : 0);
 const status = b => finished(b) ? 'Finished' : b.read || b.page > 1 ? `Page ${b.page} of ${b.pages}` : `Not started, ${b.pages} ${b.pages === 1 ? 'page' : 'pages'}`;
 function meter(b) { const m = el('span', 'meter'), i = el('i'); i.style.width = (finished(b) ? 100 : b.read || b.page > 1 ? Math.max(3, b.page / b.pages * 100) : 0) + '%'; m.append(i); return m; }
-async function drawShelf() {
-  const all = (await books()).sort((a, b) => b.opened - a.opened), now = all.find(b => b.read || b.page > 1);
+function bookCard(b, under) {
+  const li = el('li'), cover = el('button', 'cover'), img = el('img'), meta = el('div', 'meta'), d = el('div'), more = el('button');
+  img.src = b.cover; img.alt = ''; cover.append(img); cover.setAttribute('aria-label', 'Read ' + b.title); cover.onclick = () => openBook(b);
+  d.append(el('b', '', b.title), el('small', '', status(b)), meter(b));
+  more.innerHTML = DOTS; more.setAttribute('aria-label', 'Edit ' + b.title); more.onclick = () => editBook(b);
+  meta.append(d, more); li.append(cover, meta); if (under) li.append(under); return li;
+}
+function drawAll(all) {
+  const now = all.find(b => b.read || b.page > 1);
   const q = all.length > 6 ? $('find').value.trim().toLowerCase() : '', list = all.filter(b => b.title.toLowerCase().includes(q));
   if (set.sort === 'title') list.sort((a, b) => a.title.localeCompare(b.title, undefined, {numeric: true}));
   $('empty').hidden = all.length > 0; $('add').hidden = $('tools').hidden = !all.length;
@@ -139,16 +149,9 @@ async function drawShelf() {
     d.append(el('h2', '', now.title), el('p', '', status(now)), meter(now), go); $('now').replaceChildren(cover, d);
   }
   drawOffers(all);
-  $('shelf').replaceChildren(...list.map(b => {
-    const li = el('li'), cover = el('button', 'cover'), img = el('img'), meta = el('div', 'meta'), d = el('div'), more = el('button');
-    img.src = b.cover; img.alt = ''; cover.append(img); cover.setAttribute('aria-label', 'Read ' + b.title); cover.onclick = () => openBook(b);
-    d.append(el('b', '', b.title), el('small', '', status(b)), meter(b));
-    more.innerHTML = DOTS; more.setAttribute('aria-label', 'Edit ' + b.title);
-    more.onclick = () => { editing = b; $('name').value = b.title; sure = false; $('remove').textContent = 'Remove from iPad'; $('editPanel').showModal(); };
-    meta.append(d, more); li.append(cover, meta); return li;
-  }));
+  $('shelf').replaceChildren(...list.map(b => bookCard(b)));
 }
-$('save').onclick = async () => { editing.title = $('name').value.trim() || editing.title; $('editPanel').close(); await saveBook(editing); drawShelf(); };
+$('save').onclick = async () => { editing.title = $('name').value.trim() || editing.title; editing.areas = [...chosen]; editing.shelved = (editing.shelved || []).filter(id => chosen.has(id)); $('editPanel').close(); await saveBook(editing); drawShelf(); };
 $('remove').onclick = async () => { if (!sure) { sure = true; $('remove').textContent = 'Tap again to remove'; return; } $('editPanel').close(); await removeBook(editing.id); drawShelf(); };
 
 $('find').oninput = drawShelf;
@@ -156,12 +159,12 @@ for (const b of $('sort').children) b.onclick = () => { set.sort = b.dataset.v; 
 
 // One batch at a time; anything picked meanwhile waits its turn.
 let queue = Promise.resolve(), waiting = 0;
-function addFiles(files, extra) {
+function addFiles(files, extra, into) {
   files = [...files]; if (!files.length) return queue;
-  waiting++; return queue = queue.then(() => addBatch(files, extra)).catch(e => { console.error(e); toast('Something went wrong adding that. Please try again.', 6000); }).finally(() => { waiting--; });
+  waiting++; return queue = queue.then(() => addBatch(files, extra, into)).catch(e => { console.error(e); toast('Something went wrong adding that. Please try again.', 6000); }).finally(() => { waiting--; });
 }
 let failed = [];
-async function addBatch(files, extra) {
+async function addBatch(files, extra, into) { // into: {area, project} when added from inside one
   let last; const bad = failed;
   navigator.storage?.persist?.().catch(() => {});
   for (const f of files) {
@@ -175,8 +178,8 @@ async function addBatch(files, extra) {
       const page = await doc.getPage(1), w = page.getViewport({scale: 1}).width;
       const [c, g] = await raster(page, 440 / w);
       toPaper(g, c.width, c.height, tones('cream', 20), 45, 1.4);
-      last = {id, title: f.name.replace(/\.pdf$/i, '').replace(/_+/g, ' ').trim() || 'Untitled', pages: doc.numPages, page: 1, marks: [], opened: Date.now(), cover: c.toDataURL('image/jpeg', .82), ...extra};
-      await saveBook(last);
+      last = {id, title: f.name.replace(/\.pdf$/i, '').replace(/_+/g, ' ').trim() || 'Untitled', pages: doc.numPages, page: 1, marks: [], opened: Date.now(), cover: c.toDataURL('image/jpeg', .82), ...extra, ...(into && {areas: [into.area.id]})};
+      await saveBook(last); if (into?.project) { into.project.books.push(id); await saveArea(into.area); }
     } catch (e) {
       console.error(e); last = null; await removeBook(id).catch(() => {});
       bad.push(e?.name === 'QuotaExceededError' ? `Not enough free space for ${f.name}.` : e?.name === 'InvalidPDFException' ? `${f.name} isn’t a readable PDF.` : `Couldn’t add ${f.name}.`);
@@ -185,6 +188,7 @@ async function addBatch(files, extra) {
   await drawShelf();
   if (waiting > 1) return; // more to add: report and open only at the end
   failed = []; if (bad.length) toast(bad.join(' '), 6000); else $('toast').classList.remove('on');
+  if (into) { if (last) toast('Added to ' + (into.project || into.area).name + '.'); return; }
   if (files.length === 1 && last && !bad.length && $('reader').hidden) openBook(last);
 }
 /* classics: public-domain books that ship with the app */
@@ -205,17 +209,177 @@ async function getClassic(c) {
   for (let x; !(x = await read.read()).done;) { parts.push(x.value); got += x.value.length; toast(`Getting ${c.title}… ${Math.min(99, Math.round(got / c.bytes * 100))}%`, 0); }
   return new Blob(parts, {type: 'application/pdf'});
 }
-async function addClassic(c) {
+async function addClassic(c, into) {
   if (fetching.has(c.id)) return; fetching.add(c.id); toast(`Getting ${c.title}…`, 0);
-  try { const f = await getClassic(c); if (f) await addFiles([new File([f], c.id + '.pdf', {type: 'application/pdf'})], {title: c.name, classic: c.id}); }
+  try { const f = await getClassic(c); if (f) await addFiles([new File([f], c.id + '.pdf', {type: 'application/pdf'})], {title: c.name, classic: c.id}, into); }
   catch (e) { console.error(e); toast('Couldn’t download it. Check your connection and try again.'); }
   finally { fetching.delete(c.id); }
 }
 
-$('add').onclick = $('empty').onclick = () => $('file').click();
-$('file').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+let filesInto; // set when the picker was opened from inside an area
+$('add').onclick = $('empty').onclick = () => { filesInto = undefined; $('file').click(); };
+$('pickFile').onclick = () => { filesInto = picking; $('pickPanel').close(); $('file').click(); };
+$('file').onchange = e => { addFiles(e.target.files, undefined, filesInto); e.target.value = ''; };
 addEventListener('dragover', e => e.preventDefault());
-addEventListener('drop', e => { e.preventDefault(); if ($('reader').hidden) addFiles(e.dataTransfer.files); });
+addEventListener('drop', e => { e.preventDefault(); if ($('reader').hidden) addFiles(e.dataTransfer.files, undefined, inside()); });
+
+/* ---------- areas of study ----------
+   After the PARA method. An area is {id, name, about, at, projects}; a project is
+   {id, name, about, steps: [{text, done}], books: [book ids], notes, archived}. A book lists
+   the areas it belongs to in `areas`, and those where it's archived in `shelved`, so one book
+   can sit in several areas and link them. */
+const STARTERS = [
+  ['Art and drawing', 'art', 'Seeing well, and putting it on paper.'], ['Nature and science', 'nature', 'How things work, by looking closely.'],
+  ['Philosophy', 'mind', 'How to think, and how to live.'], ['History and power', 'power', 'How people rule, and are ruled.'],
+  ['Poetry and story', 'story', 'Myths, poems and the people in them.']];
+const SUITS = {art: ['leonardo', 'vasari'], nature: ['leonardo', 'darwin', 'candle'], mind: ['aurelius', 'plato', 'seneca', 'montaigne', 'emerson'], power: ['prince', 'vasari', 'plato', 'aurelius'], story: ['ovid', 'dante', 'montaigne']};
+let areas = [], shelf = [], view = {at: 'home'}, drawn = 0, chosen = new Set(), picking;
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const areaOf = id => areas.find(a => a.id === id), many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const booksIn = (a, old = false) => shelf.filter(b => b.areas?.includes(a.id) && !!b.shelved?.includes(a.id) === old);
+const button = (cls, text, run) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = run; return b; };
+const PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>', BACK = '<svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg>', TICK = '<svg viewBox="0 0 24 24"><path d="m6 12.500 4 4 8-9"/></svg>';
+const plus = (text, run) => { const b = button('plus', '', run); b.innerHTML = PLUS; b.append(text); return b; };
+function inside() { const area = areaOf(view.area); return area && {area, project: area.projects.find(p => p.id === view.project)}; }
+function go(v) { view = v; drawShelf().then(() => scrollTo(0, 0)); const p = $('place'); p.getAnimations?.().forEach(a => a.cancel()); if (!matchMedia('(prefers-reduced-motion:reduce)').matches) p.animate?.([{opacity: 0}, {opacity: 1}], {duration: 260, easing: 'ease-out'}); }
+
+async function drawShelf() {
+  const mine = ++drawn, [b, a] = await Promise.all([books(), loadAreas()]); if (mine !== drawn) return;
+  shelf = b.sort((x, y) => y.opened - x.opened); areas = a;
+  if (view.area && !areaOf(view.area)) view = {at: 'home'};
+  if (view.project && !inside().project) view = {at: 'area', area: view.area};
+  $('place').hidden = view.at === 'all'; $('all').hidden = view.at !== 'all';
+  if (view.at === 'all') return drawAll(shelf);
+  $('place').replaceChildren(...(view.project ? projectPage() : view.area ? areaPage() : homePage()));
+}
+const tall = t => { if (!t.isConnected) return; t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
+const title = (text, about) => { const d = el('div', 'head'); d.append(el('h1', '', text)); if (about) d.append(el('p', 'about', about)); return d; };
+function topRow(text, run, edit, label) {
+  const d = el('div', 'way'), b = button('up', '', run); b.innerHTML = BACK; b.append(el('span', '', text)); d.append(b);
+  if (edit) { const m = button('', '', edit); m.innerHTML = DOTS; m.setAttribute('aria-label', label); d.append(m); } return d;
+}
+function homePage() {
+  const out = [];
+  if (!areas.length) {
+    out.push(title('What are you studying?', 'Choose a few areas to begin. Each one keeps its own projects, resources and archive.'));
+    const picks = new Set(), ul = el('ul', 'rows'), begin = button('primary', 'Begin', async () => { let at = Date.now(); for (const i of [...picks].sort()) await saveArea({id: newId() + i, name: STARTERS[i][0], kind: STARTERS[i][1], about: STARTERS[i][2], at: at++, projects: []}); go({at: 'home'}); }); begin.disabled = true;
+    STARTERS.forEach(([name, , about], i) => { const li = el('li'), b = button('area pickable', '', () => { picks.has(i) ? picks.delete(i) : picks.add(i); b.setAttribute('aria-pressed', picks.has(i)); begin.disabled = !picks.size; }), d = el('span'), t = el('span', 'tick'); t.innerHTML = TICK; b.setAttribute('aria-pressed', false); d.append(el('b', '', name), el('small', '', about)); b.append(d, t); li.append(b); ul.append(li); });
+    const foot = el('div', 'foot'); foot.append(begin, plus('Name my own', () => editThing('area'))); out.push(ul, foot);
+  } else {
+    out.push(title('Areas of study'));
+    const ul = el('ul', 'rows');
+    for (const a of areas) {
+      const li = el('li'), b = button('area', '', () => go({at: 'area', area: a.id})), d = el('span'), its = booksIn(a), live = a.projects.filter(p => !p.archived).length;
+      d.append(el('b', '', a.name), el('small', '', [live && many(live, 'project'), its.length && many(its.length, 'book')].filter(Boolean).join(', ') || 'Nothing here yet'));
+      const sp = el('span', 'spines'); its.slice(0, 7).forEach((x, i) => { const m = el('img'); m.src = x.cover; m.alt = ''; m.style.height = [52, 46, 56, 49, 53, 45, 50][i] + 'px'; sp.append(m); });
+      b.append(d, sp); li.append(b); ul.append(li);
+    }
+    out.push(ul); const foot = el('div', 'foot'); foot.append(plus('New area', () => editThing('area'))); out.push(foot);
+  }
+  const quiet = el('div', 'quietly'), now = shelf.find(b => b.read || b.page > 1), loose = shelf.filter(b => !b.areas?.some(areaOf)).length;
+  if (now) { const b = button('resume', '', () => openBook(now)), m = el('img'), d = el('span'); m.src = now.cover; m.alt = ''; d.append(el('small', '', 'Continue reading'), el('b', '', now.title), el('small', '', status(now))); b.append(m, d); quiet.append(b); }
+  const every = button('every', '', () => go({at: 'all'})); every.append(el('b', '', 'All books'), el('small', '', !shelf.length ? 'Add a PDF or a free classic' : many(shelf.length, 'book') + (areas.length && loose ? `, ${loose} not in an area yet` : ''))); quiet.append(every);
+  out.push(quiet); return out;
+}
+function areaPage() {
+  const a = areaOf(view.area), live = a.projects.filter(p => !p.archived), oldP = a.projects.filter(p => p.archived), its = booksIn(a), oldB = booksIn(a, true);
+  const tab = view.tab || (live.length || !its.length ? 'projects' : 'resources'), seg = el('div', 'seg tabs'); seg.setAttribute('role', 'group');
+  for (const [k, name, n] of [['projects', 'Projects', live.length], ['resources', 'Resources', its.length], ['archive', 'Archive', oldP.length + oldB.length]]) { const b = button('', n ? `${name}  ${n}` : name, () => go({at: 'area', area: a.id, tab: k})); b.setAttribute('aria-pressed', k === tab); seg.append(b); }
+  const out = [topRow('Areas', () => go({at: 'home'}), () => editThing('area', a), 'Edit area'), title(a.name, a.about), seg], foot = el('div', 'foot');
+  if (tab === 'projects') {
+    if (live.length) out.push(projectRows(a, live)); else out.push(el('p', 'none', 'A project is one thing you want to understand or make. Give it a name, then break it down into small steps.'));
+    foot.append(plus('New project', () => editThing('project', null, a))); out.push(foot);
+  } else if (tab === 'resources') {
+    if (its.length) { const ul = el('ul', 'books'); ul.append(...its.map(b => bookCard(b, alsoIn(b, a)))); out.push(ul); } else out.push(el('p', 'none', 'The books for this area live here. A book can belong to more than one area.'));
+    foot.append(plus('Add books', () => openPicker({area: a}))); out.push(foot);
+  } else {
+    if (!oldP.length && !oldB.length) out.push(el('p', 'none', 'Finished projects and books you’re done with for now rest here. You can bring them back any time.'));
+    if (oldP.length) out.push(projectRows(a, oldP));
+    if (oldB.length) { const ul = el('ul', 'books'); ul.append(...oldB.map(b => bookCard(b, button('link', 'Bring back', async () => { b.shelved = b.shelved.filter(id => id !== a.id); await saveBook(b); drawShelf(); })))); out.push(ul); }
+  }
+  if (tab !== 'archive') { // the areas this one touches, through the books they share
+    const near = areas.filter(x => x !== a).map(x => [x, its.filter(b => b.areas.includes(x.id))]).filter(([, l]) => l.length);
+    if (near.length) { const d = el('section', 'near'); d.append(el('h2', '', 'Connected areas')); for (const [x, l] of near) { const b = button('', '', () => go({at: 'area', area: x.id, tab: 'resources'})); b.append(el('b', '', x.name), el('small', '', 'Through ' + (l.length > 2 ? `${l[0].title} and ${l.length - 1} more` : l.map(q => q.title).join(' and ')))); d.append(b); } out.push(d); }
+  }
+  return out;
+}
+function alsoIn(b, a) { const l = areas.filter(x => x !== a && b.areas.includes(x.id)); if (!l.length) return null; const d = el('span', 'also'); for (const x of l) d.append(button('link', 'Also in ' + x.name, () => go({at: 'area', area: x.id, tab: 'resources'}))); return d; }
+function projectRows(a, list) {
+  const ul = el('ul', 'rows small');
+  for (const p of list) { const li = el('li'), b = button('area', '', () => go({at: 'project', area: a.id, project: p.id})), d = el('span'), n = p.steps.filter(x => x.done).length, next = p.steps.find(x => !x.done); d.append(el('b', '', p.name), el('small', '', p.archived ? 'Archived' : next ? 'Next: ' + next.text : p.steps.length ? 'All steps done' : p.about || 'No steps yet')); b.append(d); if (p.steps.length) b.append(el('small', 'tally', `${n} of ${p.steps.length}`)); li.append(b); ul.append(li); }
+  return ul;
+}
+function projectPage() {
+  const {area: a, project: p} = inside(), keep = () => saveArea(a), out = [topRow(a.name, () => go({at: 'area', area: a.id, tab: p.archived ? 'archive' : 'projects'}), () => editThing('project', p, a), 'Edit project'), title(p.name, p.about)];
+  const steps = el('section'), ul = el('ul', 'steps'); steps.append(el('h2', '', 'Break it down'));
+  const row = x => {
+    const li = el('li'), t = button('tick', '', () => { x.done = !x.done; t.setAttribute('aria-pressed', x.done); li.classList.toggle('done', x.done); keep(); }), i = el('textarea'); i.rows = 1; t.innerHTML = TICK; t.setAttribute('aria-pressed', !!x.done); t.setAttribute('aria-label', 'Done: ' + x.text); li.classList.toggle('done', !!x.done);
+    i.value = x.text; i.setAttribute('aria-label', 'Step'); i.onchange = () => { x.text = i.value.trim(); if (!x.text) { p.steps = p.steps.filter(q => q !== x); li.remove(); } keep(); }; i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); i.blur(); } }; i.oninput = () => tall(i); requestAnimationFrame(() => tall(i)); li.append(t, i); return li;
+  };
+  ul.append(...p.steps.map(row));
+  const form = el('form', 'step'), inp = el('input'), sign = el('span'); sign.innerHTML = PLUS; inp.placeholder = 'Add a step or a question'; inp.setAttribute('aria-label', inp.placeholder); inp.enterKeyHint = 'done';
+  const add = () => { const text = inp.value.trim(); if (!text) return; const x = {text, done: false}; p.steps.push(x); inp.value = ''; ul.append(row(x)); keep(); }; form.onsubmit = e => { e.preventDefault(); add(); }; inp.onblur = add;
+  form.append(sign, inp); steps.append(ul, form); out.push(steps);
+  const bs = el('section'), its = p.books.map(id => shelf.find(b => b.id === id)).filter(Boolean); bs.append(el('h2', '', 'Books for this project'));
+  if (its.length) { const l = el('ul', 'books'); l.append(...its.map(b => bookCard(b))); bs.append(l); }
+  bs.append(plus('Choose books', () => openPicker({area: a, project: p}))); out.push(bs);
+  const ns = el('section'), ta = el('textarea'); ta.rows = 6; ta.value = p.notes || ''; ta.placeholder = 'What are you finding out?'; ta.setAttribute('aria-label', 'Project notes'); const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.max(150, ta.scrollHeight + 2) + 'px'; }; ta.oninput = () => { p.notes = ta.value; keep(); grow(); }; ns.append(el('h2', '', 'Notes'), ta); out.push(ns); requestAnimationFrame(() => { if (ta.isConnected) grow(); });
+  const foot = el('div', 'foot'); foot.append(button('plus', p.archived ? 'Bring back from archive' : 'Move to archive', () => { p.archived = !p.archived; keep().then(() => { go({at: 'area', area: a.id, tab: 'projects'}); toast(p.archived ? 'Moved to the archive.' : 'Back in your projects.'); }); })); out.push(foot);
+  return out;
+}
+
+/* naming an area or project */
+function editThing(kind, x, a) {
+  const area = kind === 'area'; let sure = false;
+  $('thingWhat').textContent = (x ? 'Edit ' : 'New ') + kind; $('thingName').value = x?.name || ''; $('thingAbout').value = x?.about || '';
+  $('thingAsk').textContent = area ? 'What is it about?' : 'What do you want to understand?'; $('thingSave').textContent = x ? 'Save' : 'Create';
+  const del = $('thingDel'); del.textContent = 'Delete ' + kind; del.style.visibility = x ? '' : 'hidden';
+  const left = area && !x ? STARTERS.filter(([n]) => !areas.some(q => q.name === n)) : []; $('ideas').hidden = !left.length || !areas.length;
+  $('ideas').replaceChildren(...left.map(([n, , about]) => button('', n, () => { $('thingName').value = n; $('thingAbout').value = about; })));
+  del.onclick = async () => {
+    if (!sure) { sure = true; del.textContent = area && x.projects.length ? `Delete with ${many(x.projects.length, 'project')}? Tap again` : 'Tap again to delete'; return; }
+    $('thingPanel').close();
+    if (area) { await tx(['areas'], 'readwrite', t => t.objectStore('areas').delete(x.id)); for (const b of shelf) if (b.areas?.includes(x.id)) { b.areas = b.areas.filter(i => i !== x.id); b.shelved = b.shelved?.filter(i => i !== x.id); await saveBook(b); } go({at: 'home'}); }
+    else { a.projects = a.projects.filter(p => p !== x); await saveArea(a); go({at: 'area', area: a.id, tab: 'projects'}); }
+  };
+  $('thingForm').onsubmit = async e => {
+    e.preventDefault(); const name = $('thingName').value.trim(), about = $('thingAbout').value.trim(); if (!name) { $('thingName').focus(); return; } $('thingPanel').close();
+    if (x) { Object.assign(x, {name, about}); await saveArea(area ? x : a); return drawShelf(); }
+    const id = newId();
+    if (area) { await saveArea({id, name, about, kind: STARTERS.find(([n]) => n === name)?.[1], at: Date.now(), projects: []}); go({at: 'area', area: id}); }
+    else { a.projects.push({id, name, about, steps: [], books: [], notes: '', at: Date.now()}); await saveArea(a); go({at: 'project', area: a.id, project: id}); }
+  };
+  $('thingPanel').showModal(); if (!x) $('thingName').focus();
+}
+
+/* choosing books for an area or project */
+async function openPicker(into) {
+  picking = into; const {area: a, project: p} = into, has = b => p ? p.books.includes(b.id) : b.areas?.includes(a.id);
+  $('pickWhat').textContent = 'Books for ' + (p || a).name;
+  const line = (src, name, small, on, run) => { const li = el('li'), b = button('', '', () => run(b)), m = el('img'), d = el('span'), t = el('span', 'tick'); m.src = src; m.alt = ''; m.loading = 'lazy'; t.innerHTML = on === null ? PLUS : TICK; if (on !== null) b.setAttribute('aria-pressed', !!on); d.append(el('b', '', name), el('small', '', small)); b.append(m, d, t); li.append(b); return li; };
+  const mine = p ? [...shelf].sort((x, y) => !!y.areas?.includes(a.id) - !!x.areas?.includes(a.id)) : shelf;
+  $('pickMine').replaceChildren(...mine.map(b => line(b.cover, b.title, (b.areas || []).map(areaOf).filter(Boolean).map(x => x.name).join(', ') || 'Not in an area yet', has(b), async t => {
+    const on = !has(b); t.setAttribute('aria-pressed', on);
+    if (p) { p.books = on ? [...p.books, b.id] : p.books.filter(i => i !== b.id); await saveArea(a); }
+    if (!p || on) { b.areas = on ? [...new Set([...(b.areas || []), a.id])] : b.areas.filter(i => i !== a.id); b.shelved = b.shelved?.filter(i => i !== a.id); await saveBook(b); }
+    drawShelf();
+  })));
+  $('pickMine').hidden = !mine.length;
+  try { classics ??= await (await fetch('classics/index.json')).json(); } catch {}
+  const suits = SUITS[a.kind] || [], left = (classics || []).filter(c => !shelf.some(b => b.classic === c.id)).sort((x, y) => suits.includes(y.id) - suits.includes(x.id));
+  $('pickFreeHead').hidden = !left.length; $('pickFree').replaceChildren(...left.map(c => line(`classics/${c.id}.jpg`, c.title, c.author + (suits.includes(c.id) ? ', suits this area' : ''), null, () => { $('pickPanel').close(); addClassic(c, into); })));
+  $('pickPanel').showModal(); $('pickPanel').scrollTop = 0;
+}
+
+/* one book: its title, areas and archive */
+function editBook(b) {
+  editing = b; $('name').value = b.title; sure = false; $('remove').textContent = 'Remove from iPad'; chosen = new Set((b.areas || []).filter(areaOf));
+  $('inAreas').hidden = !areas.length; $('areaPicks').replaceChildren(...areas.map(a => { const t = button('', a.name, () => { chosen.has(a.id) ? chosen.delete(a.id) : chosen.add(a.id); t.setAttribute('aria-pressed', chosen.has(a.id)); }); t.setAttribute('aria-pressed', chosen.has(a.id)); return t; }));
+  const a = !view.project && areaOf(view.area), old = a && b.shelved?.includes(a.id), k = $('shelve'); k.hidden = !a || !b.areas?.includes(a.id); if (a) k.textContent = old ? 'Bring back from the archive' : `Archive in ${a.name}`;
+  k.onclick = async () => { b.shelved = old ? b.shelved.filter(i => i !== a.id) : [...(b.shelved || []), a.id]; $('editPanel').close(); await saveBook(b); drawShelf(); };
+  $('editPanel').showModal();
+}
+$('allBack').onclick = () => go({at: 'home'});
 
 /* ---------- reader ---------- */
 let doc, book, two = false, s = 0, slot = {w: 1, h: 1}, natural = {w: 1, h: 1}, crop = null, gen = 0;
@@ -238,7 +402,7 @@ async function openBook(b) {
     natural = {w: mid.width, h: mid.height};
   } catch (e) { console.error(e); d?.destroy(); if (mine === session) toast('Couldn’t open this PDF.'); return; }
   doc = d; book = b; crop = null; b.opened = Date.now(); b.read = true; saveBook(b);
-  $('title').textContent = b.title; $('scrub').max = doc.numPages;
+  $('title').textContent = b.title; const from = inside()?.area.name || 'Library'; $('back').textContent = from; $('leave').lastChild.textContent = from; $('scrub').max = doc.numPages;
   $('library').hidden = true; reader.hidden = false; reader.classList.remove('quiet');
   applyLight(); if (set.trim) await findCrop();
   if (mine !== session) return;
@@ -642,7 +806,7 @@ for (const n of [RG, stage, $('padSheet')]) for (const t of ['touchstart', 'touc
    share sheet are left alone, as Safari opens those only from its own tap. */
 let pressed = null, skipClick = -1e9;
 const nearBtn = (b, e) => { const r = b.getBoundingClientRect(); return e.clientX > r.left - 14 && e.clientX < r.right + 14 && e.clientY > r.top - 14 && e.clientY < r.bottom + 14; };
-addEventListener('pointerdown', e => { pressed = e.pointerType === 'pen' ? e.target.closest?.('button:not(:disabled,#add,#empty,#make)') : null; if (pressed && RG.contains(pressed)) pressed = null; if (e.pointerType !== 'pen') skipClick = -1e9; }, true);
+addEventListener('pointerdown', e => { pressed = e.pointerType === 'pen' ? e.target.closest?.('button:not(:disabled,#add,#empty,#make,#pickFile)') : null; if (pressed && RG.contains(pressed)) pressed = null; if (e.pointerType !== 'pen') skipClick = -1e9; }, true);
 addEventListener('pointerup', e => { const b = pressed; if (!b || e.pointerType !== 'pen') return; pressed = null; penAt = performance.now(); if (b.isConnected && nearBtn(b, e)) { skipClick = performance.now(); b.click(); } }, true);
 addEventListener('pointercancel', () => { pressed = null; }, true);
 addEventListener('click', e => { if (e.isTrusted && performance.now() - skipClick < 600) { skipClick = -1e9; e.preventDefault(); e.stopPropagation(); } }, true); // iPadOS did send one too

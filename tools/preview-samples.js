@@ -34,5 +34,17 @@ $('note').textContent = 'Preview with sample books. Nothing here touches your li
 if (!(await books()).length) {
   await addFiles(SAMPLES.map(a => samplePdf(...a)));
   for (const b of await books()) { const i = SAMPLES.findIndex(a => a[0] === b.title); if (i < 0) continue; b.page = SAMPLES[i][6]; b.read = b.page > 1; b.opened = Date.now() - (SAMPLES.length - i) * 1e6; await saveBook(b); }
+}
+if (!(await loadAreas()).length && (await books()).some(b => b.title === 'Walden')) {
+  // sample areas, to show how books link them
+  const lib = await books(), id = t => lib.find(b => b.title === t)?.id, put = async (ts, a, old = []) => { for (const b of lib) if (ts.includes(b.title)) { (b.areas ??= []).push(a); if (old.includes(b.title)) (b.shelved ??= []).push(a); await saveBook(b); } };
+  const A = [['s1', 'Nature and science', 'nature', 'How things work, by looking closely.', [
+      {id: 'p1', name: 'How do we decide what counts as alive?', about: 'Where the line sits between made and living things.', steps: [{text: 'Read Frankenstein, chapters 1 to 5', done: true}, {text: 'List what each book says makes something alive', done: true}, {text: 'Compare that with a real definition', done: false}, {text: 'Write one page in my own words', done: false}], books: [id('Frankenstein'), id('The Time Machine')], notes: 'Shelley seems less worried about the science than about who looks after the thing once it exists.', at: 1},
+      {id: 'p2', name: 'Draw a tide chart from memory', about: '', steps: [], books: [], notes: '', at: 2, archived: true}]],
+    ['s2', 'Philosophy', 'mind', 'How to think, and how to live.', [{id: 'p3', name: 'What is a simple life?', about: 'And would I actually want one?', steps: [{text: 'Mark every place Thoreau counts a cost', done: false}], books: [id('Walden')], notes: '', at: 3}]],
+    ['s3', 'Poetry and story', 'story', 'Myths, poems and the people in them.', []], ['s4', 'History and power', 'power', 'How people rule, and are ruled.', []]];
+  for (const [i, [aid, name, kind, about, projects]] of A.entries()) await saveArea({id: aid, name, kind, about, at: i, projects});
+  await put(['Frankenstein', 'The Time Machine', 'Walden', 'Moby-Dick'], 's1', ['Moby-Dick']); await put(['Walden', 'Frankenstein'], 's2');
+  await put(['Moby-Dick', 'Alice in Wonderland', 'Pride and Prejudice', 'Frankenstein'], 's3'); await put(['A Tale of Two Cities'], 's4');
   drawShelf();
 }

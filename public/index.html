@@ -19,9 +19,12 @@
 <input type="file" id="file" accept="application/pdf,.pdf" multiple hidden>
 
 <main id="library">
-  <header><h1>Deckle</h1><button id="add" class="primary" hidden>Add PDF</button></header>
   <p id="note" hidden></p>
   <p id="install" hidden><span><b>Add Deckle to your Home Screen before adding PDFs.</b> Tap Safari’s Share button, then Add to Home Screen. It opens full screen and keeps its own shelf there.</span><button id="hideInstall">Got it</button></p>
+  <div id="place"></div>
+  <div id="all" hidden>
+  <div class="way"><button id="allBack" class="up"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg><span>Areas</span></button></div>
+  <header><h1>All books</h1><button id="add" class="primary" hidden>Add PDF</button></header>
   <button id="empty" hidden><span class="t">Choose a PDF</span><span>It opens here on soft paper, and stays on this iPad.</span></button>
   <section id="now" hidden aria-label="Continue reading"></section>
   <div id="tools" hidden>
@@ -32,6 +35,7 @@
   <ul id="shelf"></ul>
   <p id="nomatch" hidden>No PDFs match that search.</p>
   <section id="classics" hidden><h2>Classics for a curious mind</h2><p>Free to keep. Tap one to add it to your library.</p><ul id="offers"></ul></section>
+  </div>
 </main>
 
 <section id="reader" hidden aria-label="Reader">
@@ -99,8 +103,24 @@
 <dialog id="editPanel" aria-label="Edit book">
   <h3>Edit book</h3>
   <label>Title <input type="text" id="name" autocomplete="off"></label>
+  <div id="inAreas"><p>Areas</p><div id="areaPicks" class="chips"></div></div>
+  <button id="shelve" hidden></button>
   <div class="row"><button id="remove">Remove from iPad</button><button id="save" class="primary">Save</button></div>
   <button class="close">Cancel</button>
+</dialog>
+<dialog id="thingPanel" aria-labelledby="thingWhat">
+  <form id="thingForm"><h3 id="thingWhat"></h3>
+  <div id="ideas" class="chips"></div>
+  <label>Name <input type="text" id="thingName" autocomplete="off"></label>
+  <label><span id="thingAsk"></span> <input type="text" id="thingAbout" autocomplete="off"></label>
+  <div class="row"><button type="button" id="thingDel"></button><button id="thingSave" class="primary"></button></div></form>
+  <button class="close">Cancel</button>
+</dialog>
+<dialog id="pickPanel" aria-labelledby="pickWhat">
+  <h3 id="pickWhat"></h3>
+  <button id="pickFile">Add a PDF from this iPad</button>
+  <ul id="pickMine"></ul><h3 id="pickFreeHead">Free classics</h3><ul id="pickFree"></ul>
+  <button class="close">Done</button>
 </dialog>
 <dialog id="passPanel" aria-label="Password needed">
   <form method="dialog"><h3 id="passWhy"></h3>
