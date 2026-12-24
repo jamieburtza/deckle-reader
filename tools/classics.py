@@ -43,6 +43,8 @@ def se(slug, files, skip=None):
         for x in [x for x in body.iter('{*}section') if skip and re.search(skip, x.get('id') or '')]: x.getparent().remove(x)
         out.append(''.join(clean(c, refs) for c in body))
     out = [re.sub(r'(<h2[^>]*>)([^<]+)</h2>(\s*<section[^>]*>\s*)<h3[^>]*>\2</h3>', r'\1\2</h2>\3', o) for o in out]
+    # a heading outside its text's section can be stranded alone on a page, so move it inside
+    out = [re.sub(r'(<h2[^>]*>[^<]+</h2>)\s*(<section[^>]*>)', r'\2\1', o) for o in out]
     if refs and os.path.exists(base + 'endnotes.xhtml'):
         items = [li for li in etree.parse(base + 'endnotes.xhtml', P).getroot().iter('{*}li') if li.get('id') in refs]
         if items:
